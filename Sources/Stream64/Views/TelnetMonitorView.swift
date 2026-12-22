@@ -331,6 +331,18 @@ final class TelnetMonitorWindowController: NSWindowController, NSWindowDelegate 
     private let model: TelnetMonitorViewModel
     private let workspaceTracker: WorkspaceWindowTracker
 
+    static func performMenuCommand(session: DeviceSession, event: NSEvent?) {
+        // Only the shortcut toggles. A menu click still brings the window forward.
+        if let event, event.type == .keyDown, event.modifierFlags.contains(.command) {
+            guard !event.isARepeat else { return }
+            if let existing = windows[session.device.id] {
+                existing.close()
+                return
+            }
+        }
+        show(session: session)
+    }
+
     static func show(session: DeviceSession, frame: NSRect? = nil) {
         if let existing = windows[session.device.id] {
             if let frame {

@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var cursorHideTask: Task<Void, Never>?
     @State private var cursorHidden = false
     @State private var fullscreenWindow: NSWindow?
+    @State private var windowedSeparator: NSTitlebarSeparatorStyle?
+    @State private var windowedBackground: NSColor?
     @State private var previousAcceptsMouseMovedEvents = false
     @State private var mainViewerWindow: NSWindow?
     @AppStorage("showAllScreens") private var showAllScreens = false
@@ -41,6 +43,9 @@ struct ContentView: View {
             }
         }
         .background(MainViewerWindowObserver(window: $mainViewerWindow))
+        .background {
+            if isFullscreen { Color.black.ignoresSafeArea() }
+        }
         // One audible device at a time, in every view mode. Reapply whenever
         // the mode or selection changes; sessions created later respect it
         // via the same calls in the grid/pane task handlers.
@@ -84,6 +89,13 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard let window = note.object as? NSWindow,
                   window === mainViewerWindow else { return }
+            // AppKit can draw a hairline even when SwiftUI hides the toolbar.
+            if !isFullscreen {
+                windowedSeparator = window.titlebarSeparatorStyle
+                windowedBackground = window.backgroundColor
+            }
+            window.titlebarSeparatorStyle = .none
+            window.backgroundColor = .black
             isFullscreen = true
             columnVisibility = .detailOnly
             installArrowKeyMonitor()
@@ -92,6 +104,10 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
             guard let window = note.object as? NSWindow,
                   window === mainViewerWindow else { return }
+            if let windowedSeparator { window.titlebarSeparatorStyle = windowedSeparator }
+            if let windowedBackground { window.backgroundColor = windowedBackground }
+            windowedSeparator = nil
+            windowedBackground = nil
             isFullscreen = false
             columnVisibility = sidebarExpanded ? .all : .detailOnly
             removeArrowKeyMonitor()
@@ -993,6 +1009,81 @@ struct DeviceStatusBadge: View {
 
 // MARK: - Sidebar
 
+struct FirmwareUpdateBadge: View {
+    @ObservedObject var session: DeviceSession
+
+    var body: some View {
+        if let update = session.firmwareUpdate {
+            FirmwareUpdateIndicator(update: update)
+        }
+    }
+}
+
+/// Keep hover state local to the icon, independent of session status refreshes.
+private struct FirmwareUpdateIndicator: View {
+    let update: FirmwareUpdate
+    @Environment(\.openURL) private var openURL
+    @State private var showingDetails = false
+    @State private var dismissal: Task<Void, Never>?
+
+    var body: some View {
+        Button(action: openDownloadSite) {
+            Image(systemName: "arrow.up.circle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(.white, .orange)
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(update.description)
+        .accessibilityHint("Click to open download site")
+        .onHover(perform: hoverChanged)
+        .onDisappear { dismissDetails() }
+        .popover(isPresented: $showingDetails, arrowEdge: .trailing) {
+            Button(action: openDownloadSite) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Firmware update available").font(.headline)
+                    Text("Installed: v\(update.installed)")
+                    Text("Available: v\(update.available)")
+                    Label("Click to open download site", systemImage: "arrow.up.right.square")
+                        .foregroundStyle(.tint)
+                        .padding(.top, 4)
+                }
+                .fixedSize()
+                .padding(12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover(perform: hoverChanged)
+        }
+    }
+
+    private func hoverChanged(_ inside: Bool) {
+        dismissal?.cancel()
+        if inside {
+            showingDetails = true
+        } else {
+            // Allow time to cross the gap between the badge and its popover.
+            dismissal = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { return }
+                showingDetails = false
+            }
+        }
+    }
+
+    private func dismissDetails() {
+        dismissal?.cancel()
+        dismissal = nil
+        showingDetails = false
+    }
+
+    private func openDownloadSite() {
+        dismissDetails()
+        openURL(update.downloadURL)
+    }
+}
+
 struct DeviceSidebar: View {
     @EnvironmentObject var deviceStore: DeviceStore
     @EnvironmentObject var settings: AppSettings
@@ -1013,9 +1104,9 @@ struct DeviceSidebar: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            DeviceStatusBadge(
-                                session: sessionManager.session(for: device, settings: settings),
-                                compact: true)
+                            let session = sessionManager.session(for: device, settings: settings)
+                            FirmwareUpdateBadge(session: session)
+                            DeviceStatusBadge(session: session, compact: true)
                         }
                     } icon: {
                         Image(systemName: "desktopcomputer")

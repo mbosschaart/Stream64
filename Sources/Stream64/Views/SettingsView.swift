@@ -445,6 +445,7 @@ struct GeneralSettingsTab: View {
 // MARK: - Devices
 
 struct DevicesSettingsTab: View {
+    @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var deviceStore: DeviceStore
     @EnvironmentObject var sessionManager: SessionManager
     @State private var selection: UUID?
@@ -454,7 +455,13 @@ struct DevicesSettingsTab: View {
     var body: some View {
         VStack(spacing: 0) {
             Table(deviceStore.devices, selection: $selection) {
-                TableColumn("Name", value: \.name)
+                TableColumn("Name") { device in
+                    HStack(spacing: 5) {
+                        Text(device.name)
+                        FirmwareUpdateBadge(session: sessionManager.session(
+                            for: device, settings: settings))
+                    }
+                }
                 TableColumn("Address") { device in
                     Text(device.displayAddress)
                 }

@@ -983,8 +983,8 @@ final class MetalFrameRenderer: NSObject, MTKViewDelegate {
         if (drive <= 0.0 || u.bloomAmount <= 0.0) { return color; }
         // A bounded Gaussian footprint spreads light without displaced
         // copies of bright shapes. Neutral settings incur no extra sampling.
-        // The existing renderer-pressure bloom cap selects the cheaper 3x3
-        // kernel; normal rendering uses 5x5, independent of screen size.
+        // Low bloom settings use a 3x3 kernel. Keep this choice independent
+        // of frame timing so a steady picture retains the same halo.
         float2 texel = 1.0 / float2(indexTex.get_width(), indexTex.get_height());
         float radius = 1.0 + min(drive, 3.25) * 2.2;
         bool lite = u.bloomAmount <= 0.35;
@@ -1630,7 +1630,7 @@ final class MetalFrameRenderer: NSObject, MTKViewDelegate {
         return Float(Double(contentTime - previousFrameArrivalNs) / span)
     }
 
-    private func makeUniforms(drawableSize: CGSize) -> Uniforms {
+    func makeUniforms(drawableSize: CGSize) -> Uniforms {
         let scale = computeScale(drawableSize: drawableSize)
         let pictureWidthPixels = Float(drawableSize.width) * scale.x
         let maskPitch = max(
@@ -1651,12 +1651,9 @@ final class MetalFrameRenderer: NSObject, MTKViewDelegate {
         } else {
             powerOffProgress = 0
         }
-        // When the CRT path is behind (SID / 3D / multi-viewer), drop the
-        // most expensive fragment work so presents can catch up.
-        let lite = isGPUBehind
-        let bloom = optics?.bloomAmount ?? 0.5
-        let histCount = lite
-            ? min(historyValidCount, 2) : historyValidCount
+        // A missed present can alternate with a successful one. Skip motion
+        // interpolation under pressure, but never change the user's optics,
+        // glass or persistence depth in response to individual frame timings.
         return Uniforms(scale: scale,
                         reflection: reflectionEnabled ? 1 : 0,
                         signal: signalLevel,
@@ -1666,19 +1663,19 @@ final class MetalFrameRenderer: NSObject, MTKViewDelegate {
                         saturation: picture?.saturation ?? 0.5,
                         tint: picture?.tint ?? 0.5,
                         phosphorColor: crtScreenColor.shaderValue,
-                        dirtyGlass: (crtDirtyGlass && !lite) ? 1 : 0,
+                        dirtyGlass: crtDirtyGlass ? 1 : 0,
                         maskPitch: maskPitch,
                         maskType: maskType.shaderValue(for: monitor),
                         historyHead: Float(historyHead),
-                        historyValidCount: Float(histCount),
+                        historyValidCount: Float(historyValidCount),
                         historyPhase: historyPhase,
                         powerOff: powerOffProgress,
                         bezelSurfaceMode: bezelSurfaceMode,
                         scanlineStrength: optics?.scanlineStrength ?? 0.5,
-                        bloomAmount: lite ? min(bloom, 0.35) : bloom,
+                        bloomAmount: optics?.bloomAmount ?? 0.5,
                         maskIntensity: optics?.maskIntensity ?? 0.5,
                         barrelDistortion: optics?.barrelDistortion ?? 0.5,
-                        motionBlend: lite ? 1 : motionBlendFactor(nowNs: now))
+                        motionBlend: isGPUBehind ? 1 : motionBlendFactor(nowNs: now))
     }
 
     /// Upload palette/frame and encode the fullscreen pass. Does not end the
@@ -2155,7 +2152,7 @@ final class MetalFrameRenderer: NSObject, MTKViewDelegate {
         cachedDrawableSize = size
     }
 
-    private func noteSemaphoreMiss() {
+    func noteSemaphoreMiss() {
         recentSemaphoreMisses = min(recentSemaphoreMisses + 1, 8)
         publishBehindFlagIfChanged()
     }

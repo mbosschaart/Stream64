@@ -163,8 +163,10 @@ struct StreamContextMenu: View {
             .disabled(!isConnectedSnapshot)
 
             Button("Ultimate Menu…", systemImage: "terminal") {
-                session.openTelnetMonitor()
+                TelnetMonitorWindowController.performMenuCommand(
+                    session: session, event: NSApp.currentEvent)
             }
+            .keyboardShortcut("§", modifiers: .command)
             .disabled(!isConnectedSnapshot)
 
         }

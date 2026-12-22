@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.141b — 2026-12-22
+
+- Three-SID playback on machines without physical SID chips now uses UltiSID Range Split. Stream64 checks the mapping before playback and includes the split addresses in visualisations.
+- Keep CRT bloom, glass and phosphor persistence consistent when the GPU falls behind. Hide the main viewer’s title bar separator and use a black window background in fullscreen.
+- An orange arrow in the sidebar and Settings → Devices flags connected C64 Ultimate devices below 1.2.1 and Ultimate boards below 3.15a. Hover to see both versions. Click the arrow or popover to open the download site for that device.
+- Save, apply, update, rename and delete named Picture Controls profiles per device.
+- Press ⌘§ to open or close the Ultimate Menu for the selected device.
+
 ## 0.140b — 2026-11-18
 
 - Added Device Controls for the hardware mixer, mouse configuration, Software IEC diagnostics, and Wi-Fi wake settings. Changes verify by readback; saving to flash is explicit. Offline Wake uses the remembered Wi-Fi MAC.

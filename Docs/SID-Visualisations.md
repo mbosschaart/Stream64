@@ -53,9 +53,8 @@ Instrument selection and abstract mirroring share the same topology in ordinary,
 Club and Music Compo views. Context menus expose the decision source without
 subscribing the open menu to high-frequency state updates.
 
-Detection follows configured base addresses; it does not infer unrecognized
-address mirrors or UltiSID range-split aliases, nor prove audible output for each
-chip. Sustained-state reconstruction is deliberately conservative. No additional
+Detection follows configured base addresses and known UltiSID range splits.
+It cannot infer arbitrary address mirrors or prove audible output for each chip. Sustained-state reconstruction is deliberately conservative. No additional
 REST polling, hardware mutations, audio analysis or CPU image rendering is added.
 
 Oscilloscope, ADSR Envelope, Mixer Console, Piano Roll, Piano Keyboard, Voice
@@ -119,12 +118,19 @@ Mapping an Unmapped UltiSID enables it; the requested SID model selects a suppor
 filter curve. Address/filter changes follow the existing save-to-flash behavior.
 Mono/dual physical-socket routing still leaves UltiSID settings untouched.
 
-The entire slot assignment is planned before configuration writes. If firmware
-exposes only two available sources and no spare, playback reports insufficient
-capacity instead of partially changing routing. This does not implement UltiSID
-Range Split or enable disabled physical sockets. Remote-path files still lack
-locally inspectable header metadata. Supplemental mapped UltiSIDs are included
-in visualization discovery, deduplicated against physical addresses.
+When both sockets are disabled or explicitly report no chips, Stream64
+plans a virtual route using the firmware's **UltiSID Range Split** options.
+Each bank has its own filter curve, shared by its sub-SIDs. The planner
+prefers compatible model pairings and half splits. It checks all three
+addresses before writing, verifies both bank addresses and the split before
+saving, and attempts to restore the previous settings if a runtime write or
+address check fails. Unsupported layouts stop before any address writes.
+A later stereo tune disables a split if the two bases would overlap.
+
+The [firmware's MultiSID guide](https://1541u-documentation.readthedocs.io/en/latest/config/multi_sid.html)
+explains why A6 creates four independent SIDs. Auto mode follows the three
+addresses declared by the tune. Show all configured SIDs includes the spare.
+Remote-path files still lack locally inspectable header metadata.
 
 ## Playback handoff
 

@@ -66,11 +66,15 @@ final class ReconnectionTests: XCTestCase {
             defer { session.prepareForEviction() }
             await session.connect()
             XCTAssertEqual(session.state, .unreachable)
+            XCTAssertNil(session.firmwareUpdate)
             XCTAssertTrue(session.isReconnecting)
             try await awaitConnection(session)
+            XCTAssertEqual(session.firmwareUpdate?.available, "3.15a")
             XCTAssertFalse(session.isReconnecting)
             let requests = await transport.infoRequests
             XCTAssertGreaterThanOrEqual(requests, 3)
+            await session.disconnect()
+            XCTAssertNil(session.firmwareUpdate)
         }
     }
     func testManualConnectSupersedesPendingRetry() async throws {

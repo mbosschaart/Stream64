@@ -81,6 +81,14 @@ final class InputTests: XCTestCase {
         controller.settings.keymap = .symbolic
         controller.settings.joystickEnabled = true
 
+        let ultimateMenu = HostKeyInput(
+            keyCode: 10, characters: "§",
+            modifiers: [.command], isRepeat: false)
+        XCTAssertEqual(
+            C64HostKeyMapper.action(
+                for: ultimateMenu, settings: controller.settings),
+            .passthrough)
+
         let arrow = HostKeyInput(
             keyCode: 123, characters: nil,
             modifiers: [], isRepeat: false)

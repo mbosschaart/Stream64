@@ -164,6 +164,12 @@ enum HelpTopic: String, CaseIterable, Identifiable {
     private static let devicesText = """
     Devices are managed in the sidebar or in **Settings → Devices**.
 
+    An orange up-arrow beside a connected device means a firmware update is \
+    available. Hover over it to see both versions. Click the arrow or the popover \
+    to open the download site for your device. Stream64 compares the \
+    device with its built-in targets of **1.2.1** for Commodore C64 Ultimate \
+    and **3.15a** for Ultimate boards whenever you connect.
+
     **Adding a device**
 
     Each device needs its address and, if configured on the device, its API \
@@ -302,6 +308,12 @@ enum HelpTopic: String, CaseIterable, Identifiable {
     overdriven CRT color. Optics knobs are neutral at center (the previous \
     hardcoded CRT look); lower softens, and the right half of each knob \
     ramps up to about 4× that strength (including a deeper phosphor mask).
+
+    **Picture profiles** — click **Save As…** in Picture Controls to save all \
+    eight sliders, glass reflection, mask type and phosphor pitch for this \
+    device. Choose a profile to apply it. Adjustments leave the saved copy \
+    intact until you choose **… → Update Profile**. Choose the same profile \
+    again to restore its saved values. Use **…** to rename or delete a profile.
     """
 
     private static let keyboardText = """
@@ -510,7 +522,9 @@ enum HelpTopic: String, CaseIterable, Identifiable {
     the KERNAL keyboard buffer so the program starts after load; \
     **Mount** just inserts the disk in drive A
     • **.prg** — **Run**: uploaded and started immediately
-    • **.sid** — **Play**: sent to the Ultimate's built-in SID player. \
+    • **.sid** — **Play**: for three-SID tunes on machines without physical \
+    chips, Stream64 automatically configures UltiSID Range Split to match \
+    the file's addresses and verifies the mapping before playback. \
     Stream64 remaps the second SID address when needed (physical sockets \
     only when sockets are Enabled; UltiSID otherwise) and does not reject \
     files over quirky song-count header fields — the Ultimate decides \
@@ -698,7 +712,8 @@ enum HelpTopic: String, CaseIterable, Identifiable {
     zero-height geometry to avoid starving the main C64 renderer. Both raw \
     capture and visible table rows can be exported.
 
-    **Ultimate Menu** — toolbar Menu button, or the right-click menu
+    **Ultimate Menu** — press ⌘§ to open or close the window. You can also \
+    open it from the toolbar Menu button or the right-click menu.
 
     A live, non-interrupting view of the Ultimate's on-screen menu system \
     (and, if navigated there, the Machine Code Monitor) over the Ultimate's \

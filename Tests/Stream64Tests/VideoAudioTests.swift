@@ -1107,6 +1107,30 @@ final class VideoAudioTests: XCTestCase {
 
 
     @MainActor
+    func testCRTOpticsStayStableAcrossGPUBackpressure() throws {
+        guard MTLCreateSystemDefaultDevice() != nil else {
+            throw XCTSkip("Metal unavailable")
+        }
+        let size = CGSize(width: 2560, height: 1440)
+        let view = MTKView(frame: CGRect(origin: .zero, size: size))
+        let renderer = try XCTUnwrap(MetalFrameRenderer(mtkView: view))
+        renderer.filterMode = .crtTube
+        renderer.crtDirtyGlass = true
+        renderer.optics = CRTOpticsControls()
+        renderer.optics?.bloomAmount = 0.544
+        let normal = renderer.makeUniforms(drawableSize: size)
+        XCTAssertEqual(normal.bloomAmount, 0.544)
+        XCTAssertEqual(normal.dirtyGlass, 1)
+        renderer.noteSemaphoreMiss()
+        renderer.noteSemaphoreMiss()
+        XCTAssertTrue(renderer.isGPUBehind)
+        let stressed = renderer.makeUniforms(drawableSize: size)
+        XCTAssertEqual(stressed.bloomAmount, normal.bloomAmount)
+        XCTAssertEqual(stressed.dirtyGlass, normal.dirtyGlass)
+        XCTAssertEqual(stressed.maskPitch, normal.maskPitch)
+    }
+
+    @MainActor
     func testEmbeddedMetalShadersCompile() throws {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("Metal unavailable")

@@ -176,6 +176,7 @@ struct UltimateAPIClient {
             /// `nil` when the Ultimate reports the slot as `Unmapped`.
             let address: UInt16?
             let model: String?
+            var filterCurve: String?
 
             var id: Source { source }
             var isPhysical: Bool {
@@ -206,6 +207,12 @@ struct UltimateAPIClient {
         /// This lets playback route a 3-SID tune without discarding UltiSIDs
         /// just because physical sockets are present.
         let slots: [Slot]
+        var rangeSplit: String?
+        var socketsEmpty = false
+
+        var splitMode: UltiSIDSplit? {
+            UltiSIDSplit.modes.first { $0.value == rangeSplit }
+        }
 
         /// Chip base addresses for debug-trace visualizations. Follows the
         /// physical sockets first, followed by distinct mapped UltiSIDs so
@@ -216,9 +223,11 @@ struct UltimateAPIClient {
                 : slots.filter { !$0.isPhysical }
             var bases: [UInt16] = []
             var seen = Set<UInt16>()
-            for address in preferred.compactMap(\.address) {
-                if seen.insert(address).inserted {
-                    bases.append(address)
+            for slot in preferred {
+                guard let address = slot.address else { continue }
+                let decoded = slot.isPhysical ? [address] : splitMode?.addresses(for: address) ?? [address]
+                for base in decoded where seen.insert(base).inserted {
+                    bases.append(base)
                 }
             }
             if bases.isEmpty {
@@ -227,7 +236,7 @@ struct UltimateAPIClient {
                     bases.append(socket2Address)
                 }
             }
-            return bases
+            return !physicalSocketsEnabled && splitMode != nil ? bases.sorted() : bases
         }
     }
 
@@ -248,10 +257,16 @@ struct UltimateAPIClient {
 
     enum SIDRoutingError: LocalizedError {
         case playSIDSpecific
+        case splitUnavailable
+        case splitVerificationFailed
         case noCompatibleSlot(address: UInt16, model: String?)
 
         var errorDescription: String? {
             switch self {
+            case .splitUnavailable:
+                return "The available UltiSID range splits cannot map all three SID addresses for this tune."
+            case .splitVerificationFailed:
+                return "The Ultimate did not apply the requested UltiSID routing. Check SID Addressing."
             case .playSIDSpecific:
                 return "This PSID uses PlaySID-specific behavior and is unsafe for native C64 playback."
             case .noCompatibleSlot(let address, let model):
@@ -292,6 +307,10 @@ struct UltimateAPIClient {
         let physicalSocket2Model = Self.detectedSIDModel(
             sockets["SID Detected Socket 2"] as? String)
         let physicalSocketsEnabled = physicalSocket1Enabled || socket2Enabled
+        let rangeSplit = addressing[UltiSIDSplit.item] as? String
+        let socketsEmpty = [1, 2].allSatisfy {
+            (sockets["SID Detected Socket \($0)"] as? String) == "None"
+        }
 
         var slots: [SIDConfiguration.Slot] = []
         // Enabled physical sockets stay routable even when currently
@@ -321,13 +340,15 @@ struct UltimateAPIClient {
             slots.append(.init(
                 source: .ultiSID1,
                 address: Self.parseHexAddress(addressing["UltiSID 1 Address"] as? String),
-                model: Self.ultiSIDModel(ultiSID["UltiSID 1 Filter Curve"] as? String)))
+                model: Self.ultiSIDModel(ultiSID["UltiSID 1 Filter Curve"] as? String),
+                filterCurve: ultiSID["UltiSID 1 Filter Curve"] as? String))
         }
         if addressing["UltiSID 2 Address"] is String {
             slots.append(.init(
                 source: .ultiSID2,
                 address: ultiSID2,
-                model: Self.ultiSIDModel(ultiSID["UltiSID 2 Filter Curve"] as? String)))
+                model: Self.ultiSIDModel(ultiSID["UltiSID 2 Filter Curve"] as? String),
+                filterCurve: ultiSID["UltiSID 2 Filter Curve"] as? String))
         }
 
         // On U64 hardware, active physical sockets are still the preferred
@@ -354,7 +375,7 @@ struct UltimateAPIClient {
                     : nil,
                 secondSIDSource: socket2Enabled ? .physicalSocket : nil,
                 physicalSocketsEnabled: true,
-                slots: slots)
+                slots: slots, rangeSplit: rangeSplit, socketsEmpty: socketsEmpty)
         }
 
         return SIDConfiguration(
@@ -366,7 +387,7 @@ struct UltimateAPIClient {
                 ultiSID["UltiSID 2 Filter Curve"] as? String),
             secondSIDSource: .ultiSID,
             physicalSocketsEnabled: false,
-            slots: slots)
+            slots: slots, rangeSplit: rangeSplit, socketsEmpty: socketsEmpty)
     }
 
     /// Applies the addresses declared by a PSID/RSID header immediately before
@@ -376,19 +397,40 @@ struct UltimateAPIClient {
     /// Mono/dual tunes retain the physical-socket preference. Three-SID tunes
     /// may use spare UltiSIDs once physical sockets are assigned. Mapping an
     /// Unmapped UltiSID to the requested address enables it in firmware.
-    func ensureSIDRouting(for header: SIDHeader) async throws -> SIDRoutingResult {
+    func ensureSIDRouting(
+        for header: SIDHeader, persist: Bool = true
+    ) async throws -> SIDRoutingResult {
         guard !header.isPlaySIDSpecific else {
             throw SIDRoutingError.playSIDSpecific
         }
         let configuration = await fetchSIDConfiguration()
-        let requirements = Array(zip(
+        var requirements = Array(zip(
             header.requiredSIDAddresses,
             [header.primarySIDModel, header.secondSIDModel, header.thirdSIDModel]))
         var available = configuration.slots
         var addressChanges: [SIDConfiguration.Slot.Source] = []
         var modelChanges: [SIDConfiguration.Slot.Source] = []
         var warnings: [String] = []
-        let usePhysical = configuration.physicalSocketsEnabled
+        var usePhysical = configuration.physicalSocketsEnabled
+        var split: UltiSIDSplit?
+        if requirements.count == 3, !usePhysical || configuration.socketsEmpty {
+            guard configuration.rangeSplit != nil,
+                  available.filter({ !$0.isPhysical }).count == 2 else {
+                throw SIDRoutingError.noCompatibleSlot(
+                    address: requirements[2].0, model: requirements[2].1)
+            }
+            let options = try await fetchConfigItemOptions(
+                category: "SID Addressing", item: UltiSIDSplit.item)
+            guard let routing = UltiSIDSplit.plan(requirements, supported: options) else {
+                throw SIDRoutingError.splitUnavailable
+            }
+            usePhysical = false
+            split = routing.mode
+            requirements = routing.banks.map { ($0.address, $0.model) }
+            if routing.conflicts > 0 {
+                warnings.append("Two SIDs share a filter curve despite requesting different models.")
+            }
+        }
 
         // Plan the complete assignment before changing hardware; insufficient
         // capacity must not leave a partially remapped device.
@@ -418,33 +460,64 @@ struct UltimateAPIClient {
             let selected = available.remove(at: selectedIndex)
             plan.append((selected, address, requiredModel))
         }
-        for (selected, address, requiredModel) in plan {
-            if let requiredModel, selected.model != requiredModel {
+        // A previous split can alias two addresses in a subsequent stereo
+        // tune. Keep a compatible split, but never let both banks decode it.
+        let virtual = plan.filter { !$0.slot.isPhysical }
+        var splitChange: String?
+        if let split, split.value != configuration.rangeSplit {
+            splitChange = split.value
+        } else if split == nil, let active = configuration.splitMode,
+                  Set(virtual.map { active.base($0.address) }).count < virtual.count {
+            splitChange = "Off"
+        }
+
+        var previous: [(category: String, item: String, value: String)] = []
+        do {
+            for (selected, address, _) in plan where selected.address != address {
+                let item = selected.source.configItem
+                let old = selected.address.map { String(format: "$%04X", $0) } ?? "Unmapped"
+                previous.append(("SID Addressing", item, old))
+                try await setConfigItem(category: "SID Addressing", item: item,
+                                        value: String(format: "$%04X", address))
+                addressChanges.append(selected.source)
+            }
+            if let splitChange, let old = configuration.rangeSplit {
+                previous.append(("SID Addressing", UltiSIDSplit.item, old))
+                try await setConfigItem(category: "SID Addressing", item: UltiSIDSplit.item,
+                                        value: splitChange)
+                addressChanges += virtual.map { $0.slot.source }
+            }
+            if split != nil || splitChange != nil {
+                let actual = try await fetchConfigCategory("SID Addressing")
+                guard (actual[UltiSIDSplit.item] as? String) == (split?.value ?? "Off"),
+                      virtual.allSatisfy({
+                          Self.parseHexAddress(actual[$0.slot.source.configItem] as? String) == $0.address
+                      }) else { throw SIDRoutingError.splitVerificationFailed }
+            }
+            for (selected, _, model) in plan {
+                guard let model, selected.model != model else { continue }
                 if selected.isPhysical {
                     warnings.append(
-                        "\(selected.source.label) is \(selected.model ?? "unknown"); tune requests \(requiredModel).")
+                        "\(selected.source.label) is \(selected.model ?? "unknown"); tune requests \(model).")
                 } else if let item = selected.modelConfigItem {
-                    let curve = await ultiSIDFilterCurve(
-                        for: requiredModel, item: item)
-                    try await setConfigItem(
-                        category: "UltiSID Configuration",
-                        item: item,
-                        value: curve)
+                    let curve = await ultiSIDFilterCurve(for: model, item: item)
+                    if let old = selected.filterCurve {
+                        previous.append(("UltiSID Configuration", item, old))
+                    }
+                    try await setConfigItem(category: "UltiSID Configuration", item: item, value: curve)
                     modelChanges.append(selected.source)
                 }
             }
-            if selected.address != address {
-                try await setConfigItem(
-                    category: "SID Addressing",
-                    item: selected.source.configItem,
-                    value: String(format: "$%04X", address))
-                addressChanges.append(selected.source)
+        } catch {
+            for (category, item, value) in previous.reversed() {
+                try? await setConfigItem(category: category, item: item, value: value)
             }
+            throw error
         }
-        if !addressChanges.isEmpty {
+        if persist && !addressChanges.isEmpty {
             try await saveConfigCategoryToFlash("SID Addressing")
         }
-        if !modelChanges.isEmpty {
+        if persist && !modelChanges.isEmpty {
             try await saveConfigCategoryToFlash("UltiSID Configuration")
         }
         // Deduplicate while preserving insertion order (address changes first,

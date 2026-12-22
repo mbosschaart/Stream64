@@ -514,6 +514,93 @@ final class HVSCTests: XCTestCase {
         })
     }
 
+    private func three8580s() throws -> SIDHeader {
+        var data = makeSIDHeader(version: 4, flags: 0x02A0)
+        data[0x7A] = 0x42
+        data[0x7B] = 0x44
+        return try SIDHeader(data: data)
+    }
+
+    func testThreeSIDWithoutPhysicalChipsSplitsAndVerifiesBothBanks() async throws {
+        for emptyEnabled in [false, true] {
+            let transport = SIDConfigurationTransport(
+                founder: !emptyEnabled, undetectedPhysical: emptyEnabled,
+                ultiAddresses: ["UltiSID 2 Address": "$D400", "UltiSID Range Split": "Off"])
+            let client = UltimateAPIClient(device: UltimateDevice(name: "Test", host: "127.0.0.1"), transport: transport)
+            let header = try three8580s()
+            _ = try await client.ensureSIDRouting(for: header)
+            let config = await client.fetchSIDConfiguration()
+            XCTAssertEqual(config.rangeSplit, "1/2 (A6)")
+            XCTAssertEqual(config.visualizationChipBases, [0xD400, 0xD420, 0xD440, 0xD460])
+            let topology = SIDVisualTopology(configuredAddresses: config.visualizationChipBases,
+                tuneAddresses: header.requiredSIDAddresses, adaptation: .automatic)
+            XCTAssertEqual(topology.activeChips, [0, 1, 2])
+            let repeated = try await client.ensureSIDRouting(for: header)
+            XCTAssertTrue(repeated.configuredSlots.isEmpty)
+            let writes = await transport.recordedRequests().filter { $0.httpMethod == "PUT" }
+            XCTAssertEqual(writes.compactMap { $0.url?.lastPathComponent },
+                ["UltiSID 2 Address", "UltiSID Range Split", "SID Addressing:save_to_flash"])
+        }
+    }
+
+    func testSplitReadbackFailureRestoresBankWithoutSaving() async throws {
+        let transport = SIDConfigurationTransport(founder: true, ignoreSplit: true, ultiAddresses: [
+            "UltiSID 2 Address": "Unmapped", "UltiSID Range Split": "Off"])
+        let client = UltimateAPIClient(device: UltimateDevice(name: "Test", host: "127.0.0.1"),
+                                       transport: transport)
+        do {
+            _ = try await client.ensureSIDRouting(for: three8580s())
+            XCTFail("Unverified split should stop playback")
+        } catch UltimateAPIClient.SIDRoutingError.splitVerificationFailed {}
+        let after = await client.fetchSIDConfiguration()
+        XCTAssertNil(after.socket2Address)
+        XCTAssertEqual(after.rangeSplit, "Off")
+        let requests = await transport.recordedRequests()
+        XCTAssertFalse(requests.contains { $0.url!.path.contains("save_to_flash") })
+    }
+
+    func testSplitPlannerRespectsModelsAndSupportedModes() throws {
+        let requirements: [(UInt16, String?)] = [(0xD400, "6581"), (0xD420, "6581"), (0xD440, "8580")]
+        let plan = try XCTUnwrap(UltiSIDSplit.plan(requirements, supported: ["1/2 (A5)", "1/2 (A6)"]))
+        XCTAssertEqual(plan.mode.value, "1/2 (A5)")
+        XCTAssertEqual(plan.banks.map(\.address), [0xD400, 0xD440])
+        XCTAssertEqual(plan.banks.map(\.model), ["6581", "8580"])
+        XCTAssertNil(UltiSIDSplit.plan(requirements, supported: ["Off", "1/2 (A8)"]))
+        let quarter = try XCTUnwrap(UltiSIDSplit.plan(
+            [(0xD400, nil), (0xD460, nil), (0xD600, nil)], supported: ["1/4 (A5,A6)"]))
+        XCTAssertEqual(quarter.mode.addresses(for: 0xD460), [0xD400, 0xD420, 0xD440, 0xD460])
+    }
+
+    func testStereoAfterSplitDoesNotAliasBothBanks() async throws {
+        let transport = SIDConfigurationTransport(founder: true, ultiAddresses: [
+            "UltiSID 2 Address": "$D440", "UltiSID Range Split": "1/2 (A5)"])
+        let client = UltimateAPIClient(device: UltimateDevice(name: "Test", host: "127.0.0.1"), transport: transport)
+        var data = makeSIDHeader(version: 3, flags: 0x00A0)
+        data[0x7A] = 0x42
+        _ = try await client.ensureSIDRouting(for: SIDHeader(data: data))
+        let config = await client.fetchSIDConfiguration()
+        XCTAssertEqual(config.rangeSplit, "Off")
+        XCTAssertEqual(config.visualizationChipBases, [0xD400, 0xD420])
+    }
+
+    func testLiveThreeSIDRangeSplit() async throws {
+        guard let host = ProcessInfo.processInfo.environment["STREAM64_TEST_ULTISID_HOST"] else {
+            throw XCTSkip("Requires a C64 Ultimate dedicated to testing runtime SID routing")
+        }
+        let client = UltimateAPIClient(device: UltimateDevice(name: "Test", host: host))
+        let initial = await client.fetchSIDConfiguration()
+        guard !initial.physicalSocketsEnabled, initial.socketsEmpty,
+              initial.slots.count == 2, initial.slots.allSatisfy({ $0.model == "8580" }) else {
+            throw XCTSkip("Requires two 8580 UltiSID banks and disabled empty sockets")
+        }
+        _ = try await client.ensureSIDRouting(for: three8580s(), persist: false)
+        let config = await client.fetchSIDConfiguration()
+        XCTAssertEqual(config.rangeSplit, "1/2 (A6)")
+        XCTAssertEqual(config.visualizationChipBases, [0xD400, 0xD420, 0xD440, 0xD460])
+        let repeated = try await client.ensureSIDRouting(for: three8580s(), persist: false)
+        XCTAssertTrue(repeated.configuredSlots.isEmpty)
+    }
+
     func testThreeSIDEnablesFreeUltiSIDAndExposesThirdVisualizationChip() async throws {
         let transport = SIDConfigurationTransport(ultiAddresses: ["UltiSID 2 Address": "Unmapped"])
         let client = UltimateAPIClient(device: UltimateDevice(name: "Test", host: "192.168.1.64"), transport: transport)
@@ -561,7 +648,7 @@ final class HVSCTests: XCTestCase {
         data[0x7A] = 0x50; data[0x7B] = 0x60
         do {
             _ = try await client.ensureSIDRouting(for: SIDHeader(data: data))
-            XCTFail("Two UltiSIDs cannot satisfy three independent addresses")
+            XCTFail("A device without range split cannot supply a third virtual SID")
         } catch UltimateAPIClient.SIDRoutingError.noCompatibleSlot(let address, _) {
             XCTAssertEqual(address, 0xD600)
         }
@@ -680,6 +767,7 @@ private actor SIDConfigurationTransport: HTTPTransport {
     private let failReset: Bool
     private let unmappedSecondSID: Bool
     private let undetectedPhysical: Bool
+    private let ignoreSplit: Bool
     private var ultiAddresses: [String: String]
 
     init(
@@ -687,12 +775,14 @@ private actor SIDConfigurationTransport: HTTPTransport {
         failReset: Bool = false,
         unmappedSecondSID: Bool = false,
         undetectedPhysical: Bool = false,
+        ignoreSplit: Bool = false,
         ultiAddresses: [String: String] = [:]
     ) {
         self.founder = founder
         self.failReset = failReset
         self.unmappedSecondSID = unmappedSecondSID
         self.undetectedPhysical = undetectedPhysical
+        self.ignoreSplit = ignoreSplit
         self.ultiAddresses = ultiAddresses
     }
 
@@ -705,9 +795,12 @@ private actor SIDConfigurationTransport: HTTPTransport {
         if request.httpMethod == "PUT", path.contains("SID Addressing/"),
            let item = request.url?.lastPathComponent,
            let value = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "value" })?.value {
-            ultiAddresses[item] = value
+            if !ignoreSplit || item != "UltiSID Range Split" { ultiAddresses[item] = value }
         }
         if path.contains("SID Addressing"), request.httpMethod == "GET" {
+            let split = ultiAddresses["UltiSID Range Split"].map {
+                #""UltiSID Range Split":"\#($0)","#
+            } ?? ""
             // Undetected physical dual-SID setups still keep Socket 2 mapped
             // (e.g. $D420) while UltiSID 2 stays Unmapped — that used to hide
             // the second visualization chip.
@@ -722,6 +815,7 @@ private actor SIDConfigurationTransport: HTTPTransport {
                 : (unmappedSecondSID && founder ? "Unmapped" : "$D420")
             body = Data("""
             {"SID Addressing":{
+              \(split)
               "SID Socket 1 Address":"$D400",
               "SID Socket 2 Address":"\(socket2)",
               "UltiSID 1 Address":"\(ultiAddresses["UltiSID 1 Address"] ?? "$D400")",

@@ -7,7 +7,7 @@ Designed by Martijn Bosschaart, 2026.
 ![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-blue)
 ![Swift](https://img.shields.io/badge/Swift-5.9-orange)
 ![Architecture](https://img.shields.io/badge/arch-arm64%20%7C%20x86__64-green)
-![Version](https://img.shields.io/badge/version-0.140b-purple)
+![Version](https://img.shields.io/badge/version-0.141b-purple)
 ![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-red)
 
 ![Stream64 focus view with CRT Tube rendering](Screenshots/Focus%20view.png)
@@ -49,6 +49,16 @@ Designed by Martijn Bosschaart, 2026.
 - **In-app documentation** — Help → Stream64 Help (⌘?)
 
 ## CRT masks and picture controls
+
+In **Picture Controls**, adjust the image and click **Save As…** to name a
+profile for the current device. Choose a saved name to apply it immediately.
+After making changes, use **… → Update Profile** to keep them in that profile,
+or **Save As…** to keep both versions. Choose the same profile again to undo
+unsaved adjustments. The **…** menu also offers **Rename** and **Delete**.
+
+Profiles store all eight sliders, glass reflection, mask type and phosphor
+pitch. Filter mode, palette and scaling stay as you set them. Deleting a
+profile leaves the current picture unchanged.
 
 Choose a mask in **Settings → Display → Mask type** or **Picture Controls → CRT
 Optics → Mask type**. It applies to both CRT filters, saves per device, and is
@@ -105,14 +115,21 @@ Browse any configured Ultimate or mounted Mac volume in either pane, then queue 
 - **The Ultimate must be connected by Ethernet cable.** It sends its video and audio streams only over its wired port; its Wi-Fi can answer control requests but does not carry the streams
 - **Wired Ethernet is recommended for the Mac as well**, for the smoothest picture and lowest input delay. Wi-Fi works with network buffering, which is on by default for Wi-Fi, but a busy or distant Wi-Fi network can still cause occasional stutters
 
-## Upcoming Ultimate Firmware 3.15
+## Device firmware and input support
 
-Matrix-level keyboard capture, virtual joystick injection, and the remote \
-character-based menu require the new REST input APIs in **Ultimate firmware \
-3.15 or newer**. Firmware 3.15 currently exists as an official \
-[source-tagged release candidate](https://github.com/GideonZ/1541ultimate/tree/v3.15), \
-but the public [Ultimate firmware download page](https://ultimate64.com/Firmware) \
-still lists 3.14d as the latest normal end-user download.
+An orange up-arrow in the sidebar and **Settings → Devices** indicates that
+a connected device has older firmware. Hover over the arrow to see the
+installed and available versions. Click the arrow or the popover to open
+[Commodore downloads](https://commodore.net/downloads) for C64 Ultimate or
+[Ultimate firmware](https://ultimate64.com/Firmware) for Ultimate boards.
+Stream64 checks the product and version
+reported by `/v1/info` on each connection against built-in targets of
+**1.2.1** for Commodore C64 Ultimate and **3.15a** for Ultimate boards.
+No online update check or firmware installation is performed.
+
+On Ultimate boards, matrix-level keyboard capture, virtual joystick injection
+and the remote character-based menu require the REST input APIs introduced
+in **3.15**.
 
 Stream64 capability-probes these endpoints and never assumes support from the \
 version string alone:
@@ -230,7 +247,8 @@ they switch automatically to the 1541 RAM/VIA/DOS-ROM map for drive traces.
 
 ### Ultimate Menu
 
-Opened from the toolbar's Menu button or the stream's right-click menu. \
+Press **⌘§** (Command + §) to open the Ultimate Menu for the selected device. Press it again to close the window. \
+You can also use the toolbar's Menu button or the stream's right-click menu. \
 The on-device menu system and Machine Code Monitor are native firmware \
 UI with no REST equivalent. Stream64 opens a VT100 terminal window over the \
 Ultimate's Telnet server (port 23) instead — the transport its own manual \
@@ -360,7 +378,7 @@ override if that metadata is stale. Detection tracks configured base addresses;
 unrecognized address aliases/range splits are not inferred.
 
 The presentation mapping and Metal inputs support three chips/nine voices.
-Three-SID playback can supplement physical SIDs with a spare UltiSID.
+Three-SID playback can supplement physical chips with a spare UltiSID or use UltiSID Range Split on machines without physical SIDs.
 Voice Lineup scales its labels, gutters and note bands proportionally in fullscreen.
 
 All visualization text grows with the window, including fullscreen and Club Mode. Instrument labels, legends and fixed-width gutters scale together; compact windows retain their existing sizing.
@@ -439,10 +457,10 @@ Build distributable `.app`, ZIP and drag-to-Applications DMG packages:
 
 ```sh
 # Apple Silicon (default)
-VERSION=0.140b BUILD_NUMBER=140 ARCH=arm64 ./Scripts/build-release.sh
+VERSION=0.141b BUILD_NUMBER=141 ARCH=arm64 ./Scripts/build-release.sh
 
 # Intel
-VERSION=0.140b BUILD_NUMBER=140 ARCH=x86_64 ./Scripts/build-release.sh
+VERSION=0.141b BUILD_NUMBER=141 ARCH=x86_64 ./Scripts/build-release.sh
 ```
 
 Artifacts are written to `dist/<architecture>/`:
@@ -705,8 +723,8 @@ Decisions that came out of real debugging, preserved here so they don't get "sim
 | `PUT /v1/streams/video:start?ip=<mac>:<port>` | Start VIC stream to this Mac (same for audio) |
 | `PUT /v1/machine:reset / :reboot / :pause / :resume / :poweroff / :menu_button` | Machine control |
 | `GET/PUT /v1/machine:readmem / :writemem` | Keyboard-buffer injection ($0277/$C6) |
-| `POST /v1/machine:input` | Upcoming 3.15+: matrix keyboard/joystick press, release, tap, and release-all |
-| `GET /v1/machine:menu_screen` | Upcoming 3.15+: 40×25 menu character and colour matrices |
+| `POST /v1/machine:input` | 3.15+: matrix keyboard/joystick press, release, tap, and release-all |
+| `GET /v1/machine:menu_screen` | 3.15+: 40×25 menu character and colour matrices |
 | `GET/PUT /v1/machine:debugreg` | U64/Elite only: read/write the debug register ($D7FF) that selects the bus-trace source |
 | `PUT /v1/streams/debug:start` / `:stop` | U64/Elite only: 6510/VIC/1541 cycle-accurate bus-trace stream; tested alongside live video/audio |
 | `GET/PUT /v1/configs/...` | Verify and automatically enable/save required network services |
@@ -750,4 +768,11 @@ SID rendering uses custom Metal for generative scenes, spectrum displays, Colorf
 
 See [SID visualisation implementation notes](Docs/SID-Visualisations.md) for adaptive layouts, cycling modes, GPU rendering and validation limits.
 
-Three-SID tunes automatically use a spare UltiSID when the enabled physical SIDs do not cover all three chips. Stream64 assigns the address requested by the file (such as `$D440`) and includes the additional chip in visualisations. An available third source is required; two UltiSIDs alone cannot provide three independent chips with this routing mode.
+For three-SID tunes on machines without physical SIDs, Stream64 selects an
+[UltiSID range split](https://1541u-documentation.readthedocs.io/en/latest/config/multi_sid.html)
+that covers the addresses in the tune. For example, the A6 split maps the
+two banks at `$D400` and `$D420` and provides independent SIDs at `$D440`
+and `$D460`. Automatic visualisations follow the three addresses used by
+the tune. Stream64 verifies the address mapping before playback and saves
+routing changes to the device as usual. On machines with physical chips,
+a spare UltiSID can supply the missing third chip.

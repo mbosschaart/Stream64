@@ -33,6 +33,10 @@ final class DeviceSession: ObservableObject {
     /// Hardware identity from /v1/info, not the user's editable device name.
     /// Visualization mirrors read this on their existing refresh cadence.
     private(set) var reportedProduct: String?
+    // The published connection state refreshes the badge on connect/disconnect.
+    private var detectedUpdate: FirmwareUpdate?
+    var firmwareUpdate: FirmwareUpdate? { isConnected ? detectedUpdate : nil }
+
     /// Assembled UDP frames per second (receive path) — not Metal presents.
     /// Not `@Published`: UI reads `videoFrameStats` instead (see that type).
     private(set) var fps: Double = 0
@@ -709,6 +713,7 @@ final class DeviceSession: ObservableObject {
                 abandonStaleConnectionAttempt()
                 return
             }
+            detectedUpdate = FirmwareUpdate(info: info)
             state = .connected(
                 info: description.isEmpty ? device.displayAddress : description)
             input.setDeviceInfo(info)
