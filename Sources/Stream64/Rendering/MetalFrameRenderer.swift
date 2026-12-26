@@ -2497,7 +2497,7 @@ enum C64Palette {
 
     static func palette(for choice: PaletteChoice) -> [SIMD4<UInt8>] {
         switch choice {
-        case .peptoPAL: return pepto
+        case .peptoPAL, .live: return pepto
         case .peptoNTSC: return peptoNTSC
         case .colodore: return colodore
         case .vice: return vice

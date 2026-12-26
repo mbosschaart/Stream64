@@ -106,7 +106,8 @@ struct FirmwareSettingSection: View {
 }
 
 struct FirmwareControlsView: View {
-    let session: DeviceSession
+    @ObservedObject var session: DeviceSession
+    @StateObject private var log = BoardLog()
     var body: some View {
         VStack {
             TabView {
@@ -119,8 +120,9 @@ struct FirmwareControlsView: View {
                         keys: ["Mouse Mode", "Mouse Sensitivity", "Mouse Acceleration", "Mouse Wheel Sensitivity", "Mouse Wheel Direction", "Menu Mouse Navigation"]).padding()
                 }.tabItem { Text("Mouse") }
                 ScrollView {
+                    if session.board316 { IECCommands(session: session).padding() }
                     FirmwareSettingSection(api: session.api, category: "SoftIEC Drive Settings", title: "Software IEC & Diagnostics",
-                        footer: "UCI Only keeps the command interface available. Disabled switches the drive off completely. Operation logging may generate large logs.").padding()
+                        footer: "UCI Only keeps the command interface available. Disabled switches the drive off completely. Use a device .ipr path for partitions. An empty path selects the default. Operation logging may generate large logs.").padding()
                 }.tabItem { Text("Software IEC") }
                 ScrollView {
                     VStack {
@@ -132,9 +134,14 @@ struct FirmwareControlsView: View {
                         }
                     }.padding()
                 }.tabItem { Text("Power & Wake") }
+                if session.board316 {
+                    BoardDiagnostics(session: session, log: log).tabItem { Text("Diagnostics") }
+                }
+                BasicEditor(session: session).tabItem { Text("BASIC") }
             }
             Button("Open Firmware Menu for Tape / Cartridge / Log Actions…") { session.openTelnetMonitor() }
-        }.padding(12).frame(minWidth: 660, minHeight: 500)
+        }.padding(12).frame(minWidth: 710, minHeight: 500)
+            .onDisappear { log.stop() }
     }
 }
 

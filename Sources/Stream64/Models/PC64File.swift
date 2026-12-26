@@ -5,10 +5,18 @@ struct PC64File: Equatable {
     let name: String
     let payload: Data
     let kind: String
+    let recordLength: UInt8?
+    static func accepts(_ ext: String) -> Bool {
+        ext.lowercased().wholeMatch(of: #/[psur][0-9]{2}/#) != nil
+    }
+    static func programExtension(_ filename: String) -> String {
+        let ext = (filename as NSString).pathExtension.lowercased()
+        return accepts(ext) && ext.hasPrefix("p") ? "p00" : ext
+    }
 
     init(data: Data, filename: String) throws {
         let kind = (filename as NSString).pathExtension.lowercased()
-        guard ["p00", "s00", "u00", "r00"].contains(kind), data.count >= 26,
+        guard Self.accepts(kind), data.count >= 26,
               Array(data.prefix(8)) == Array("C64File\0".utf8) else {
             throw FileSystemError.invalidResponse("Invalid PC64 header")
         }
@@ -20,13 +28,14 @@ struct PC64File: Equatable {
         self.name = String(name).trimmingCharacters(in: .whitespacesAndNewlines)
         self.kind = kind
         payload = Data(data.dropFirst(26))
-        if kind == "p00", (data[data.startIndex + 25] != 0 || payload.count < 2) {
+        recordLength = kind.hasPrefix("r") ? data[data.startIndex + 25] : nil
+        if kind.hasPrefix("p"), (data[data.startIndex + 25] != 0 || payload.count < 2) {
             throw FileSystemError.invalidResponse("P00 has no valid PRG payload")
         }
     }
 
     func programData() throws -> Data {
-        guard kind == "p00" else { throw FileSystemError.unsupported("Running a \(kind.uppercased()) file") }
+        guard kind.hasPrefix("p") else { throw FileSystemError.unsupported("Running a \(kind.uppercased()) file") }
         return payload
     }
 }

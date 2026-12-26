@@ -67,6 +67,16 @@ final class MouseInputTests: XCTestCase {
         XCTAssertFalse(try info("3.15.0", product: "Ultimate 64-II").supportsRemoteMouseFirmware)
     }
 
+    func testUltimateBoardMouseRequiresLiveEndpoint() async throws {
+        for hasMouse in [true, false] {
+            let input = controller(MouseInputTransport(hasMouse: hasMouse))
+            input.setDeviceInfo(try info("3.16", product: "Ultimate 64-II"))
+            await input.probeCapability()
+            input.settings.mouseEnabled = true
+            XCTAssertEqual(input.canCaptureMouse, hasMouse)
+        }
+    }
+
     func testOldFirmwareNeverProbesOrSendsMouse() async throws {
         let transport = MouseInputTransport()
         let input = controller(transport)

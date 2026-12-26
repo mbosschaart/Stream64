@@ -7,7 +7,7 @@ Designed by Martijn Bosschaart, 2026.
 ![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-blue)
 ![Swift](https://img.shields.io/badge/Swift-5.9-orange)
 ![Architecture](https://img.shields.io/badge/arch-arm64%20%7C%20x86__64-green)
-![Version](https://img.shields.io/badge/version-0.141b-purple)
+![Version](https://img.shields.io/badge/version-0.142b-purple)
 ![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-red)
 
 ![Stream64 focus view with CRT Tube rendering](Screenshots/Focus%20view.png)
@@ -33,7 +33,8 @@ Designed by Martijn Bosschaart, 2026.
 - **Stream Health diagnostics** — an optional overlay shows video/audio receive rates and rejects, audio buffering/underruns, renderer queue/GPU pressure, and recording queue/drop state without disturbing the live viewer
 - **Palette Library** — create, name, edit, and delete shared custom 16-colour C64 palettes; select one per device alongside Pepto, Colodore, and VICE
 - **Keyboard and joystick input** — capability-probed matrix press/release with symbolic/positional keymaps, safe KERNAL-buffer fallback, Arrow/configurable-fire-key virtual joystick, native macOS game-controller support, port switching, and release-all focus safety
-- **Remote mouse input** — opt-in Mouse Input beside keyboard/joystick controls, enabled only for detected C64 Ultimate firmware 1.2.1+ with a mouse-capable REST endpoint. Click the viewer to send relative movement, left/right/middle buttons, dragging and scrolling to the C64's port-1 mouse. Escape turns it off; Option-right-click opens Stream64's menu.
+- **Remote mouse input** — opt-in Mouse Input beside keyboard/joystick controls, enabled on Ultimate 64 firmware 3.16+ or C64 Ultimate firmware 1.2.1+ with a mouse-capable REST endpoint. Click the viewer to send relative movement, left/right/middle buttons, dragging and scrolling to the C64's port-1 mouse. Escape turns it off; Option-right-click opens Stream64's menu.
+- **[Ultimate 3.16 tools](Docs/Firmware-3.16.md)** — live VIC palette, monitor debugger, PETSCII filenames, cartridge save backups, Software IEC commands, syslog and network diagnostics. Device Controls also includes a BASIC V2 editor.
 - **Firmware 1.2.1 tools** — Device Controls exposes hardware audio levels, mouse options, Software IEC diagnostics, and Wi-Fi wake configuration. Drive Bay adds Software IEC status/reset, upload write modes, and DNP creation. Offline Wake uses the remembered Wi-Fi MAC and requires associated Wi-Fi.
 - **Titles and extra buttons** — validated P00 loading, embedded filenames, configurable fire2/fire3 keys and gamepad buttons, and companion CFG editing/capture/application. Commander can copy or move title settings with a title and guards mounted images against mutation.
 - **Firmware Menu shortcuts** — tape start/pause/resume/stop, cartridge save, and debug log export use the device's menu. Select a TAP before Start Tape; select a writable folder before saving. Enter the destination filename in the firmware dialog; files can then be retrieved in Commander. See [firmware integration and validation](Docs/Firmware-1.2.1.md).
@@ -124,7 +125,7 @@ installed and available versions. Click the arrow or the popover to open
 [Ultimate firmware](https://ultimate64.com/Firmware) for Ultimate boards.
 Stream64 checks the product and version
 reported by `/v1/info` on each connection against built-in targets of
-**1.2.1** for Commodore C64 Ultimate and **3.15a** for Ultimate boards.
+**1.2.1** for Commodore C64 Ultimate and **3.16** for Ultimate boards.
 No online update check or firmware installation is performed.
 
 On Ultimate boards, matrix-level keyboard capture, virtual joystick injection
@@ -457,10 +458,10 @@ Build distributable `.app`, ZIP and drag-to-Applications DMG packages:
 
 ```sh
 # Apple Silicon (default)
-VERSION=0.141b BUILD_NUMBER=141 ARCH=arm64 ./Scripts/build-release.sh
+VERSION=0.142b BUILD_NUMBER=142 ARCH=arm64 ./Scripts/build-release.sh
 
 # Intel
-VERSION=0.141b BUILD_NUMBER=141 ARCH=x86_64 ./Scripts/build-release.sh
+VERSION=0.142b BUILD_NUMBER=142 ARCH=x86_64 ./Scripts/build-release.sh
 ```
 
 Artifacts are written to `dist/<architecture>/`:

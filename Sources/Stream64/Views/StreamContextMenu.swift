@@ -161,14 +161,14 @@ struct StreamContextMenu: View {
                 DebugTraceWindowController.show(session: session)
             }
             .disabled(!isConnectedSnapshot)
-
+        }
+        if session.supportsDebugFeatures || session.board316 {
             Button("Ultimate Menu…", systemImage: "terminal") {
                 TelnetMonitorWindowController.performMenuCommand(
                     session: session, event: NSApp.currentEvent)
             }
             .keyboardShortcut("§", modifiers: .command)
             .disabled(!isConnectedSnapshot)
-
         }
 
         // Keep visualization access visible while the asynchronous debug
@@ -287,7 +287,7 @@ private struct PaletteContextPicker: View {
 
     var body: some View {
         Section("Built-in") {
-            ForEach(PaletteChoice.builtInCases) { palette in
+            ForEach((display.supportsLivePalette ? [PaletteChoice.live] : []) + PaletteChoice.builtInCases) { palette in
                 Button {
                     display.palette = palette
                 } label: {

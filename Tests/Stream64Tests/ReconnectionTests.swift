@@ -69,7 +69,7 @@ final class ReconnectionTests: XCTestCase {
             XCTAssertNil(session.firmwareUpdate)
             XCTAssertTrue(session.isReconnecting)
             try await awaitConnection(session)
-            XCTAssertEqual(session.firmwareUpdate?.available, "3.15a")
+            XCTAssertEqual(session.firmwareUpdate?.available, "3.16")
             XCTAssertFalse(session.isReconnecting)
             let requests = await transport.infoRequests
             XCTAssertGreaterThanOrEqual(requests, 3)

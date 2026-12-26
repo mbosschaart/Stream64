@@ -157,7 +157,7 @@ private struct DeviceInputSettings: View {
                 Text("Click the viewer to control a 1351 mouse on port 1. Move, drag, or scroll inside the picture. Escape turns mouse input off; Option-right-click opens Stream64’s menu.")
                     .font(.caption).foregroundStyle(.secondary)
                 if !input.mouseAvailable {
-                    Text("Requires detected C64 Ultimate firmware 1.2.1 or newer and remote mouse support.")
+                    Text("Requires C64 Ultimate 1.2.1+ or Ultimate 64 3.16+ and remote mouse support.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -595,6 +595,7 @@ private struct DeviceVideoSettings: View {
                     Text("Palette")
                     Spacer()
                     PaletteSelectionMenu(
+                        supportsLivePalette: display.supportsLivePalette,
                         choice: $display.palette,
                         customPaletteID: $display.selectedCustomPaletteID)
                 }

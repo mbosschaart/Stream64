@@ -163,6 +163,7 @@ enum BezelChoice: String, CaseIterable, Identifiable, Codable {
 }
 
 enum PaletteChoice: String, CaseIterable, Identifiable, Codable {
+    case live = "Device Palette (Live)"
     case peptoPAL = "Pepto PAL (default)"
     case peptoNTSC = "Pepto NTSC"
     case colodore = "Colodore"
@@ -180,7 +181,7 @@ enum PaletteChoice: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 
     static var builtInCases: [PaletteChoice] {
-        allCases.filter { $0 != .custom }
+        allCases.filter { $0 != .custom && $0 != .live }
     }
 
     /// Source compatibility for the original single Pepto selection.

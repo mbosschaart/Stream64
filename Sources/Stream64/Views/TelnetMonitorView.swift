@@ -58,6 +58,20 @@ final class TelnetMonitorViewModel: ObservableObject {
         client.disconnect()
     }
 
+    var monitorMode: MonitorMode {
+        MonitorMode(lines: (0..<screen.rows).map { row in
+            String((0..<screen.columns).map { screen.cell(atColumn: $0, row: row).character })
+        })
+    }
+
+    func performMonitorKey(_ key: UInt8, in mode: MonitorMode) {
+        guard !actionBusy, monitorMode == mode,
+              mode.commands.contains(where: { $0.1 == key }),
+              session.monitorDebugger || (session.board316 && mode == .browser && key == 16)
+        else { return }
+        send(Data([key]))
+    }
+
     func send(_ data: Data) {
         actionTask?.cancel()
         client.send(data)
@@ -168,6 +182,20 @@ struct TelnetMonitorView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 Divider()
+                if model.session.board316 {
+                    let mode = model.monitorMode
+                    HStack {
+                        ForEach(mode.commands.filter { model.session.monitorDebugger || ($0.1 == 16 && mode == .browser) }, id: \.0) { command in
+                            Button(command.0) { model.performMonitorKey(command.1, in: mode) }
+                        }
+                    }.controlSize(.small).disabled(model.actionBusy).padding(.top, 5)
+                    if model.session.monitorDebugger {
+                        Text(mode == .debugging || mode == .blocked
+                             ? "Breakpoints 0–9 · S set · L label · E enable/disable · Esc back"
+                             : "Ctrl+O monitor · A assembly · D debug · " + (model.session.display.supportsLivePalette ? "RAM, BASIC and KERNAL ROM" : "RAM only"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 HStack {
                     Text(model.status)
                         .foregroundStyle(.secondary)
@@ -378,7 +406,7 @@ final class TelnetMonitorWindowController: NSWindowController, NSWindowDelegate 
         deviceID = session.device.id
         workspaceTracker = WorkspaceWindowTracker(
             kind: .telnetMonitor, deviceID: session.device.id)
-        model = TelnetMonitorViewModel(session: session)
+        model = TelnetMonitorViewModel(session: session, columns: session.board316 ? 60 : 80)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
             styleMask: [

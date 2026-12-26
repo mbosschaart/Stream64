@@ -273,7 +273,21 @@ final class VideoReceiver {
 
     /// Internal for deterministic packet-assembly tests. Production callers
     /// invoke it only from the receiver's serial queue.
+    var onPalette: (([SIMD4<UInt8>]) -> Void)?
+    private var paletteGeneration: UInt16?
+
     func ingest(_ data: Data) {
+        // Palette datagrams have their own generation counter, unrelated to video sequence.
+        if data.count == 60, data.dropFirst(2).prefix(10).elementsEqual([0,0,239,0,128,1,1,4,1,0]) {
+            let bytes = Array(data)
+            let generation = UInt16(bytes[0]) | UInt16(bytes[1]) << 8
+            if let prior = paletteGeneration, Int16(bitPattern: generation &- prior) <= 0 { return }
+            paletteGeneration = generation
+            onPalette?(stride(from: 12, to: 60, by: 3).map { i in
+                SIMD4(bytes[i], bytes[i+1], bytes[i+2], 255)
+            })
+            return
+        }
         byteCount += data.count
         let now = DispatchTime.now().uptimeNanoseconds
         if let lastArrivalNs, now > lastArrivalNs {
@@ -418,6 +432,7 @@ final class VideoReceiver {
     }
 
     private func resetSequenceTrackingOnQueue() {
+        paletteGeneration = nil
         lastStreamSequence = nil
         lastBegunFrameID = nil
     }

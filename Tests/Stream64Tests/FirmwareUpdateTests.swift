@@ -21,10 +21,10 @@ final class FirmwareUpdateTests: XCTestCase {
 
     func testBoardReleaseLineAndLetterRevisions() {
         for product in ["Ultimate 64", "Ultimate 64-II", "Ultimate 64 Elite", "U64", "Ultimate-II+"] {
-            for version in ["3.9", "3.14d", "3.15", "3.15.0", "3.15a-rc1"] {
-                XCTAssertEqual(update(product, version)?.available, "3.15a", "\(product) \(version)")
+            for version in ["3.9", "3.14d", "3.15", "3.15.0", "3.15a-rc1", "3.15a", " v3.15A ", "3.15b", "3.15.1", "3.16-rc1"] {
+                XCTAssertEqual(update(product, version)?.available, "3.16", "\(product) \(version)")
             }
-            for version in ["3.15a", " v3.15A ", "3.15b", "3.15.1", "3.16", "4.0"] {
+            for version in ["3.16", "3.16a", "4.0"] {
                 XCTAssertNil(update(product, version), "\(product) \(version)")
             }
         }

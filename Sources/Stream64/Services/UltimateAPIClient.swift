@@ -1097,7 +1097,7 @@ struct UltimateAPIClient {
                     ?? []
                 return ConfigItem(
                     key: key,
-                    value: current.isEmpty ? String(describing: value) : current,
+                    value: raw == nil ? String(describing: value) : current,
                     options: options,
                     minimum: object["min"] as? Int,
                     maximum: object["max"] as? Int)
@@ -1136,11 +1136,12 @@ struct UltimateAPIClient {
     // MARK: - Streams
 
     /// Start the video (VIC) stream toward `destinationHost:port`.
-    func startVideoStream(destinationHost: String, port: Int, durationSeconds: Int = 0) async throws {
+    func startVideoStream(destinationHost: String, port: Int, durationSeconds: Int = 0, livePalette: Bool = false) async throws {
         var items = [URLQueryItem(name: "ip", value: "\(destinationHost):\(port)")]
         if durationSeconds > 0 {
             items.append(URLQueryItem(name: "duration", value: String(durationSeconds)))
         }
+        if livePalette { items.append(URLQueryItem(name: "palette", value: "1")) }
         try await put("/v1/streams/video:start", queryItems: items)
     }
 
@@ -1232,6 +1233,7 @@ struct UltimateAPIClient {
         /// Commodore's firmware line is separate from Ultimate 64's 3.x.
         /// Require a final numeric version; release candidates are not 1.2.1.
         var supportsRemoteMouseFirmware: Bool {
+            if isUltimate64With316 { return true }
             guard product?.localizedCaseInsensitiveContains("C64 Ultimate") == true,
                   let version = displayFirmwareVersion else { return false }
             let text = version.trimmingCharacters(in: .whitespacesAndNewlines)

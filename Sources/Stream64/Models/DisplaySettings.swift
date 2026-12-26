@@ -28,6 +28,8 @@ final class DisplaySettings: ObservableObject {
 
     @Published var scalingMode: ScalingMode { didSet { save() } }
     @Published var filterMode: FilterMode { didSet { save() } }
+    @Published var supportsLivePalette = false
+    @Published var livePalette: [SIMD4<UInt8>]?
     @Published var palette: PaletteChoice { didSet { save() } }
     /// UUID in the shared palette library when `palette == .custom`.
     @Published var selectedCustomPaletteID: UUID? { didSet { save() } }

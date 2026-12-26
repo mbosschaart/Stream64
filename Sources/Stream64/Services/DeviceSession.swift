@@ -122,6 +122,10 @@ final class DeviceSession: ObservableObject {
     private let psid64 = PSID64Service()
     /// Shared REST client for tool windows (Drive Bay, Config, Memory Console).
     var api: UltimateAPIClient { client }
+    @Published private(set) var board316 = false
+    @Published private(set) var monitorDebugger = false
+    private var wantsPalette: Bool { display.supportsLivePalette && display.palette == .live }
+    private var paletteObserver: AnyCancellable?
     private var displayObserver: AnyCancellable?
     /// Wired up by whichever VideoView currently owns this session's
     /// renderer (single view or a grid tile). Weakly captures the
@@ -171,6 +175,23 @@ final class DeviceSession: ObservableObject {
                 guard let self else { return }
                 self.audioReceiver.rfAudioEnabled =
                     self.display.tubeInput == .rf && self.isCRTFilterActive
+            }
+
+        videoReceiver.onPalette = { [weak self] colors in
+            Task { @MainActor in
+                guard let self, self.wantsPalette, self.isConnected || self.connecting else { return }
+                self.display.livePalette = colors
+            }
+        }
+        paletteObserver = display.$palette.map { $0 == .live }.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main).sink { [weak self] _ in
+                guard let self, self.isConnected, !self.streamsStoppedByUser, self.display.supportsLivePalette else { return }
+                self.display.livePalette = nil
+                Task {
+                    do { try await self.startStreaming(video: true, audio: false) }
+                    catch is CancellationError { }
+                    catch { self.transferStatus = .failed(error.localizedDescription) }
+                }
             }
 
         videoReceiver.onStats = { [weak self] fps in
@@ -438,6 +459,7 @@ final class DeviceSession: ObservableObject {
         debugPrewarmTask = nil
         stopRecording()
         videoReceiver.stop()
+        display.livePalette = nil
         audioReceiver.stop()
         debugStreamReceiver.stop()
         debugTraceConsumers.removeAll()
@@ -578,6 +600,7 @@ final class DeviceSession: ObservableObject {
     /// Resolved video/audio parameters of the current in-flight streaming op.
     /// Concurrent callers read these before yielding to the op so they can
     /// decide whether to start a follow-up op for any streams the op missed.
+    private var activeVideoUsesPalette = false
     private var streamingOpVideo = false
     private var streamingOpAudio = false
 
@@ -642,6 +665,10 @@ final class DeviceSession: ObservableObject {
             return
         }
         guard isCurrentConnection(generation), !Task.isCancelled else { return }
+        board316 = info.isUltimateBoard316
+        monitorDebugger = info.supportsMonitorDebugger
+        display.supportsLivePalette = info.supportsLivePalette
+        display.livePalette = nil
         reportedProduct = info.product ?? info.displayProduct
         DeviceNetworkIdentity.remember(info, for: device.id)
         let description = info.connectionDescription
@@ -680,6 +707,7 @@ final class DeviceSession: ObservableObject {
                 if videoLive && (audioLive || !settings.audioEnabled) { break }
             }
 
+            if wantsPalette { videoLive = false }
             if !videoLive || (settings.audioEnabled && !audioLive) {
                 do {
                     try await startStreaming(
@@ -913,7 +941,7 @@ final class DeviceSession: ObservableObject {
             // video but the op didn't, or audio but the op didn't, fall
             // through to launch a new op with the correct parameters.
             let myAudio = audio ?? settings.audioEnabled
-            if (!video || opVideo) && (!myAudio || opAudio) { return }
+            if (!video || (opVideo && activeVideoUsesPalette == wantsPalette)) && (!myAudio || opAudio) { return }
         }
         let resolvedAudio = audio ?? settings.audioEnabled
         streamingOpVideo = video
@@ -974,10 +1002,13 @@ final class DeviceSession: ObservableObject {
             throw CancellationError()
         }
         if video {
+            let requestedPalette = wantsPalette
             try await client.startVideoStream(
                 destinationHost: localIP,
                 port: device.videoPort,
-                durationSeconds: settings.streamDurationSeconds)
+                durationSeconds: settings.streamDurationSeconds,
+                livePalette: requestedPalette)
+            if isCurrentConnection(generation) { activeVideoUsesPalette = requestedPalette }
         }
         guard isCurrentConnection(generation),
               isConnected || connecting else {
@@ -1085,6 +1116,7 @@ final class DeviceSession: ObservableObject {
             reconnectDebugTraceMode = .cpu6510Only
         }
         videoReceiver.stop()
+        display.livePalette = nil
         audioReceiver.stop()
         debugStreamReceiver.stop()
         debugTraceConsumers.removeAll()
@@ -1733,7 +1765,7 @@ final class DeviceSession: ObservableObject {
         if ManagedFileKind.isMODFilename(filename) {
             ext = "mod"
         } else {
-            ext = (filename as NSString).pathExtension.lowercased()
+            ext = PC64File.programExtension(filename)
         }
         transferStatus = .uploading(filename)
         do {
@@ -1811,7 +1843,7 @@ final class DeviceSession: ObservableObject {
         if ManagedFileKind.isMODFilename(filename) {
             ext = "mod"
         } else {
-            ext = (filename as NSString).pathExtension.lowercased()
+            ext = PC64File.programExtension(filename)
         }
         transferStatus = .uploading(filename)
         onUploadStarted?()

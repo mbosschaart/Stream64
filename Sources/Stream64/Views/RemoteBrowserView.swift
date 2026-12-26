@@ -181,6 +181,9 @@ struct RemoteBrowserView: View {
     @State private var operationError: String?
     @State private var conflictJobID: UUID?
     @State private var keyMonitor: Any?
+    @AppStorage("commanderIncludeSaves") private var includeSaves = false
+    @AppStorage("commanderPETSCII") private var petsciiNames = false
+    @State private var fileInfo: String?
     @State private var profileItem: FilesystemItem?
     @AppStorage("commanderIncludeTitleSettings") private var includeTitleSettings = true
 
@@ -210,6 +213,9 @@ struct RemoteBrowserView: View {
 
     var body: some View {
         browserBase
+        .alert("File Information", isPresented: Binding(get: { fileInfo != nil }, set: { if !$0 { fileInfo = nil } })) {
+            Button("OK") { fileInfo = nil }
+        } message: { Text(fileInfo ?? "") }
         .sheet(item: $profileItem) { item in
             TitleProfileEditorView(item: item, devices: deviceStore.devices,
                 target: actionTargetDevices.first.map { UltimateAPIClient(device: $0) })
@@ -329,6 +335,12 @@ struct RemoteBrowserView: View {
     @ToolbarContentBuilder
     private var browserToolbar: some ToolbarContent {
         ToolbarItemGroup {
+            Menu("Files") {
+                Toggle("PETSCII Names", isOn: $petsciiNames)
+                Toggle("Include Cartridge Saves in Copy/Move", isOn: $includeSaves)
+                Button("File Information…") { inspectSelection() }
+                    .disabled(activePane.selectedItems.count != 1)
+            }
             Toggle("Include Title Settings", isOn: $includeTitleSettings)
                 .help("Copy or move a title's companion .cfg file too")
             Button("Title Settings…") { profileItem = activePane.selectedItems.first }
@@ -484,8 +496,42 @@ struct RemoteBrowserView: View {
         installKeyMonitor()
     }
 
+    private func inspectSelection() {
+        guard let item = activePane.selectedItems.first else { return }
+        let saves = BoardFiles.saves(for: item, in: activePane.items)
+        Task {
+            var details = [item.name]
+            if item.kind == .crt {
+                details.append(saves.isEmpty ? "No cartridge saves found" : saves.map(\.name).joined(separator: ", "))
+            }
+            if item.fileExtension == "rel" { details.append("Relative file · Software IEC") }
+            if item.fileExtension == "ipr" { details.append("Set this path under Device Controls → Software IEC") }
+            if item.kind == .crt || PC64File.accepts(item.fileExtension) {
+                guard (item.size ?? Int64.max) <= 16 * 1024 * 1024 else { fileInfo = (details + ["Header inspection requires a known size up to 16 MB."]).joined(separator: "\n"); return }
+                do {
+                    let data = try await dataForDeviceAction(item)
+                    if item.kind == .crt {
+                        details.append(BoardFiles.cartridgeInfo(data) ?? "Invalid C64 cartridge header")
+                    } else {
+                        let file = try PC64File(data: data, filename: item.name)
+                        details.append("PC64 · \(file.name) · \(file.payload.count) bytes")
+                        if let length = file.recordLength { details.append("REL record length \(length)") }
+                    }
+                } catch { details.append(error.localizedDescription) }
+            }
+            fileInfo = details.joined(separator: "\n")
+        }
+    }
+
     private func beginTransfer(move: Bool) {
-        let items = activePane.selectedItems
+        var items = activePane.selectedItems
+        if includeSaves {
+            for title in activePane.selectedItems where title.kind == .crt {
+                for save in BoardFiles.saves(for: title, in: activePane.items) where !items.contains(save) {
+                    items.append(save)
+                }
+            }
+        }
         guard !items.isEmpty else { return }
         if case .ultimate = destinationPane.location,
            destinationPane.path.rawValue == "/" {
@@ -864,6 +910,7 @@ struct RemoteBrowserView: View {
 }
 
 private struct FilePaneView: View {
+    @AppStorage("commanderPETSCII") private var petsciiNames = false
     @ObservedObject var model: FilePaneModel
     let devices: [UltimateDevice]
     let isActive: Bool
@@ -963,7 +1010,7 @@ private struct FilePaneView: View {
                             Image(systemName: item.isDirectory ? "folder" : "doc")
                                 .onDrag { dragProvider(item) }
                                 .help("Drag this icon to transfer the item")
-                            Text(item.name)
+                            Text(petsciiNames ? BoardFiles.displayName(item.name) : item.name).help(item.name)
                         }
                     }
                     TableColumn("Ext", value: \.fileExtension)

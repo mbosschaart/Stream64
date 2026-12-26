@@ -168,7 +168,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
     available. Hover over it to see both versions. Click the arrow or the popover \
     to open the download site for your device. Stream64 compares the \
     device with its built-in targets of **1.2.1** for Commodore C64 Ultimate \
-    and **3.15a** for Ultimate boards whenever you connect.
+    and **3.16** for Ultimate boards whenever you connect.
 
     **Adding a device**
 
@@ -294,7 +294,8 @@ enum HelpTopic: String, CaseIterable, Identifiable {
     Open **Palette Library…** from the palette menu to create, rename, edit, \
     or delete shared 16-colour C64 palettes; each device remembers its own \
     selection. A deleted custom selection safely uses Pepto PAL until another \
-    custom palette is chosen.
+    custom palette is chosen. On Ultimate 64 firmware 3.16+, **Device Palette (Live)** \
+    follows the board's VIC colours. Pepto PAL is used until the first update arrives.
 
     **Picture controls** — when a CRT filter is active, use the toolbar sliders \
     button or right-click → **Picture Controls…** to open brightness, color, \
@@ -351,7 +352,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
 
     **Mouse input** — enable Mouse Input beside the keyboard and joystick \
     controls, or in Settings → Input. This requires detected C64 Ultimate \
-    firmware 1.2.1 or newer and a mouse-capable input endpoint. Click the \
+    firmware 1.2.1+ or Ultimate 64 3.16+ and a mouse-capable input endpoint. Click the \
     picture, then move, drag, or scroll inside it. Left, right and middle \
     buttons drive the port-1 mouse using the device's Mouse Mode and \
     sensitivity settings. Escape turns mouse input off before exiting \
@@ -721,6 +722,18 @@ enum HelpTopic: String, CaseIterable, Identifiable {
     doesn't pause whatever's running on the C64. Arrow and function keys \
     navigate it normally; **⌘+letter** sends a best-effort stand-in for the \
     physical **C=** modifier key.
+
+    **Ultimate 3.16** — use **Monitor** in the file browser and **Debug** in the \
+    monitor on Ultimate 64 or II+/II+L. Step through code and inspect registers. \
+    Open **Breakpoints** and press L to label a slot. II+/II+L support RAM only. \
+    **PETSCII Names** toggles the firmware browser. Commander → Files has \
+    its own PETSCII toggle, cartridge save inclusion and file information.
+
+    **Device Controls** → **BASIC** edits numbered BASIC V2 source, exports PRG \
+    files and runs them on the connected C64. On 3.16 use **Diagnostics** for \
+    network checks, time zone and syslog. **Software IEC** shows the partition \
+    file and logging settings. Running a CMD DOS command replaces the program \
+    currently on the C64. Check the preview and bus ID first.
 
     **SID Oscilloscope** — right-click menu → **SID Visualizations**
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.142b — 2026-12-26
+
+- Flag Ultimate boards below 3.16. Keep the Commodore C64 Ultimate target at 1.2.1.
+- Enable remote mouse input and live VIC colours on Ultimate 64 boards running 3.16 or later.
+- Add firmware monitor controls for stepping, registers and breakpoints on Ultimate 64, II+ and II+L.
+- Show PETSCII filenames, inspect PC64 and CRT files, and optionally include cartridge saves in Commander transfers.
+- Add Software IEC command previews, syslog, time zone and network diagnostics to Device Controls.
+- Edit, check, export and run BASIC V2 programs. See the [3.16 guide](Docs/Firmware-3.16.md).
+
 ## 0.141b — 2026-12-22
 
 - Three-SID playback on machines without physical SID chips now uses UltiSID Range Split. Stream64 checks the mapping before playback and includes the split addresses in visualisations.

@@ -33,6 +33,10 @@ struct MemoryConsoleView: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.body.monospaced())
                     .frame(width: 60)
+                if model.session.monitorDebugger {
+                    Button("Monitor / Debugger…") { model.session.openTelnetMonitor() }
+                        .disabled(!isConnected)
+                }
                 Button("Read") {
                     Task { await model.readMemory() }
                 }

@@ -3,6 +3,7 @@ import SwiftUI
 /// Picker used where both the grouped built-in list and named custom entries
 /// must be selectable (the settings pane and compact controls).
 struct PaletteSelectionMenu: View {
+    var supportsLivePalette: Bool
     @Binding var choice: PaletteChoice
     @Binding var customPaletteID: UUID?
     @ObservedObject private var library = PaletteLibrary.shared
@@ -10,7 +11,7 @@ struct PaletteSelectionMenu: View {
     var body: some View {
         Menu {
             Section("Built-in") {
-                ForEach(PaletteChoice.builtInCases) { palette in
+                ForEach((supportsLivePalette ? [PaletteChoice.live] : []) + PaletteChoice.builtInCases) { palette in
                     Button {
                         choice = palette
                     } label: {

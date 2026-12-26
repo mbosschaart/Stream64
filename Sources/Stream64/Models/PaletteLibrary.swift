@@ -107,6 +107,7 @@ extension DisplaySettings {
     /// custom palette deliberately falls back to Pepto PAL instead of leaving
     /// a stream without valid colors.
     var resolvedPalette: [SIMD4<UInt8>] {
+        if palette == .live, supportsLivePalette, let livePalette { return livePalette }
         if palette == .custom, let custom = PaletteLibrary.shared.colors(for: selectedCustomPaletteID) {
             return custom
         }
